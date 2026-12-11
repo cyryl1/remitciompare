@@ -41,7 +41,18 @@ export default function CompareResult() {
           sendAmount: params.sendAmount,
           sendCurrency: params.sendCurrency,
           receiveCurrency: params.receiveCurrency,
-          results: rates,
+          priority: params.priority,
+          results: rates.map((r) => ({
+            providerSlug: r.providerSlug,
+            providerName: r.providerName,
+            status: r.status ?? 'SUCCESS',
+            exchangeRate: r.exchangeRate,
+            fee: r.fee,
+            receiveAmount: r.receiveAmount,
+            deliveryTime: r.deliveryTime,
+            paymentMethod: r.deliveryMethods?.[0],
+            isBestValue: r.badges?.includes('best_rate') ?? false,
+          })),
         });
         savedParamsRef.current = currentParamsKey;
       }
