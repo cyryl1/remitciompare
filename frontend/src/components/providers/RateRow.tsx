@@ -62,6 +62,15 @@ export function RateRow({ result, sendCurrency, rank, className }: RateRowProps)
           )}
         </div>
         <span className="text-label-sm text-on-surface-variant">#{rank}</span>
+        {result.status === 'SUCCESS' && result.dataType !== 'LIVE' && (
+          <Badge
+            variant="warning"
+            className="mt-2 self-start"
+            title="Illustrative figures, not a live quote from this provider"
+          >
+            Sample rate
+          </Badge>
+        )}
       </div>
 
       {/* Amounts grid */}

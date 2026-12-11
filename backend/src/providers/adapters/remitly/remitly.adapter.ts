@@ -13,6 +13,7 @@ import {
 @Injectable()
 export class RemitlyAdapter implements BaseProviderAdapter {
   readonly name = 'Remitly';
+  readonly slug = 'remitly';
   private readonly logger = new Logger(RemitlyAdapter.name);
 
   async getQuote(request: QuoteRequest): Promise<ProviderQuote> {
@@ -60,6 +61,7 @@ export class RemitlyAdapter implements BaseProviderAdapter {
       quoteTimestamp: new Date(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       status: 'SUCCESS',
+      dataType: 'SAMPLE',
     };
 
     return quote;

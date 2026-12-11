@@ -8,6 +8,7 @@ import {
 @Injectable()
 export class RevolutAdapter implements BaseProviderAdapter {
   readonly name = 'Revolut';
+  readonly slug = 'revolut';
   private readonly logger = new Logger(RevolutAdapter.name);
 
   async getQuote(request: QuoteRequest): Promise<ProviderQuote> {
@@ -46,6 +47,7 @@ export class RevolutAdapter implements BaseProviderAdapter {
       quoteTimestamp: new Date(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       status: 'SUCCESS',
+      dataType: 'SAMPLE',
     };
   }
 

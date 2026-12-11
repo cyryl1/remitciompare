@@ -13,6 +13,7 @@ import {
 @Injectable()
 export class LemFiAdapter implements BaseProviderAdapter {
   readonly name = 'LemFi';
+  readonly slug = 'lemfi';
   private readonly logger = new Logger(LemFiAdapter.name);
 
   async getQuote(request: QuoteRequest): Promise<ProviderQuote> {
@@ -56,6 +57,7 @@ export class LemFiAdapter implements BaseProviderAdapter {
       quoteTimestamp: new Date(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 min
       status: 'SUCCESS',
+      dataType: 'SAMPLE',
     };
 
     return quote;

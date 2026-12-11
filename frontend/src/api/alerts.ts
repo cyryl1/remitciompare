@@ -11,7 +11,11 @@ export interface Alert {
   condition: AlertCondition;
   targetRate: number;
   targetReceiveAmount: number;
-  currentRate?: number;
+  /** Best live recipient amount at the last check; null if none yet. */
+  bestReceiveAmount?: number | null;
+  bestProvider?: string | null;
+  lastCheckedAt?: string | null;
+  triggeredValue?: number | null;
   status: AlertStatus;
   notifyEmail: boolean;
   notifyPush: boolean;

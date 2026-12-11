@@ -25,6 +25,8 @@ export interface RateResult {
   badges?: ('recommended' | 'best_rate' | 'fastest' | 'lowest_fee')[];
   updatedAt: string;
   status?: 'SUCCESS' | 'FAILED' | 'TIMEOUT';
+  /** SAMPLE = illustrative figures, not a live quote from the provider. */
+  dataType?: 'LIVE' | 'SAMPLE';
 }
 
 export interface RateHistoryPoint {

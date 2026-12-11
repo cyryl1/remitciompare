@@ -8,6 +8,7 @@ import {
 @Injectable()
 export class WesternUnionAdapter implements BaseProviderAdapter {
   readonly name = 'Western Union';
+  readonly slug = 'westernunion';
   private readonly logger = new Logger(WesternUnionAdapter.name);
 
   async getQuote(request: QuoteRequest): Promise<ProviderQuote> {
@@ -39,6 +40,7 @@ export class WesternUnionAdapter implements BaseProviderAdapter {
       quoteTimestamp: new Date(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       status: 'SUCCESS',
+      dataType: 'SAMPLE',
     };
   }
 

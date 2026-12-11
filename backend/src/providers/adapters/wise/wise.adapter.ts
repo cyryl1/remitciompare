@@ -9,6 +9,7 @@ import axios from 'axios';
 @Injectable()
 export class WiseAdapter implements BaseProviderAdapter {
   readonly name = 'Wise';
+  readonly slug = 'wise';
   private readonly logger = new Logger(WiseAdapter.name);
 
   // We use the public affiliate/sandbox endpoints or production based on env.
@@ -75,6 +76,7 @@ export class WiseAdapter implements BaseProviderAdapter {
         quoteTimestamp: new Date(),
         expiresAt: new Date(data.expirationTime),
         status: 'SUCCESS',
+      dataType: 'LIVE',
       };
 
       return quote;

@@ -97,6 +97,7 @@ export class RatesController {
           transferLimit: { min: 10, max: 50000 }, // Mock: TODO: will change later
           updatedAt: q.quoteTimestamp.toISOString(),
           status: q.status,
+          dataType: q.dataType ?? 'SAMPLE',
           badges,
         };
       });

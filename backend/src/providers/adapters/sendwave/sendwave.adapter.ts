@@ -8,6 +8,7 @@ import {
 @Injectable()
 export class SendwaveAdapter implements BaseProviderAdapter {
   readonly name = 'Sendwave';
+  readonly slug = 'sendwave';
   private readonly logger = new Logger(SendwaveAdapter.name);
 
   async getQuote(request: QuoteRequest): Promise<ProviderQuote> {
@@ -36,6 +37,7 @@ export class SendwaveAdapter implements BaseProviderAdapter {
       quoteTimestamp: new Date(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       status: 'SUCCESS',
+      dataType: 'SAMPLE',
     };
   }
 

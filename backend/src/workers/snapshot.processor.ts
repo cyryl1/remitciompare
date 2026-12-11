@@ -7,7 +7,6 @@ import {
   QuoteRequest,
 } from '../providers/interfaces/provider-adapter.interface';
 import { PROVIDER_ADAPTERS } from '../providers/providers.module';
-import { AlertsService } from '../alerts/alerts.service';
 
 @Processor('snapshot-queue')
 export class SnapshotProcessor extends WorkerHost {
@@ -15,7 +14,6 @@ export class SnapshotProcessor extends WorkerHost {
 
   constructor(
     private prisma: PrismaService,
-    private alertsService: AlertsService,
     @Inject(PROVIDER_ADAPTERS)
     private readonly adapters: BaseProviderAdapter[],
   ) {
@@ -29,10 +27,7 @@ export class SnapshotProcessor extends WorkerHost {
       `Processing snapshot for ${providerSlug} ${fromCurrency}->${toCurrency}`,
     );
 
-    // Find the correct adapter (case-insensitive)
-    const adapter = this.adapters.find(
-      (a) => a.name.toLowerCase() === providerSlug.toLowerCase(),
-    );
+    const adapter = this.adapters.find((a) => a.slug === providerSlug);
     if (!adapter) {
       this.logger.warn(`No adapter found for provider: ${providerSlug}`);
       return;
@@ -59,22 +54,15 @@ export class SnapshotProcessor extends WorkerHost {
             recipientAmount: quote.recipientAmount,
             totalFees: quote.totalFees,
             paymentMethod: quote.paymentMethod,
-            dataType: 'LIVE',
+            dataType: quote.dataType === 'LIVE' ? 'LIVE' : 'ESTIMATED',
           },
         });
         this.logger.log(
           `Snapshot saved for ${providerSlug}: ${quote.recipientAmount} ${toCurrency}`,
         );
 
-        // Process alerts
-        await this.alertsService.processAlerts(
-          providerSlug,
-          fromCurrency,
-          toCurrency,
-          sendAmount,
-          quote.exchangeRate,
-          quote.recipientAmount,
-        );
+        // Alerts are evaluated by AlertsWorkerService against each alert's own
+        // send amount; this benchmark snapshot must not trigger them.
       } else {
         this.logger.warn(
           `Quote for ${providerSlug} returned non-success status: ${quote.status}`,
