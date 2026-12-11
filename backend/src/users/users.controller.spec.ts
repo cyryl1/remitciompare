@@ -1,18 +1,13 @@
-import { Test, TestingModule } from '@nestjs/testing';
+jest.mock('../lib/firebase-admin', () => ({ auth: {} }));
+
 import { UsersController } from './users.controller';
 
 describe('UsersController', () => {
-  let controller: UsersController;
+  it("reads preferences for the signed-in user only", async () => {
+    const service = { getPreferences: jest.fn().mockResolvedValue({ emailAlerts: true }) };
+    const controller = new UsersController(service as any);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [UsersController],
-    }).compile();
-
-    controller = module.get<UsersController>(UsersController);
-  });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+    await expect(controller.getPreferences({ user: { id: 'user-1' } })).resolves.toEqual({ emailAlerts: true });
+    expect(service.getPreferences).toHaveBeenCalledWith('user-1');
   });
 });
