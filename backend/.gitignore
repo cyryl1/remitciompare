@@ -9,3 +9,8 @@ node_modules
 .claude
 .windsurf
 firebase-service-account.json
+
+# Build output (the Dockerfile builds it)
+/dist
+/coverage
+*.tsbuildinfo
