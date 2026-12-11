@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Query, Redirect } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ComparisonService, Priority } from '../comparison/comparison.service';
 import { CreateComparisonDto } from '../comparison/dto/create-comparison.dto';
@@ -14,6 +15,8 @@ export class RatesController {
   ) {}
 
   @Get('compare')
+  // Each comparison fans out to every provider.
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: 'Compare rates across providers' })
   @ApiResponse({ status: 200, description: 'Comparison rates' })
   async compare(
@@ -45,9 +48,7 @@ export class RatesController {
         false,
       );
       const providers = await this.prisma.provider.findMany();
-      const logoMap = new Map();
-      const urlMap = new Map();
-      const slugMap = new Map();
+      const logoBySlug = new Map<string, string | null>();
       providers.forEach((p) => {
         let logo = p.logoUrl;
         try {
@@ -55,27 +56,26 @@ export class RatesController {
             const domain = new URL(p.websiteUrl).hostname;
             logo = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
           }
-        } catch (e) {
-          // Just fallback to DB logo if URL parsing fails
+        } catch {
+          // Fall back to the stored logo if the URL cannot be parsed
         }
-        logoMap.set(p.name.toLowerCase(), logo);
-        slugMap.set(p.name.toLowerCase(), p.slug);
+        logoBySlug.set(p.slug, logo);
       });
 
       const successfulQuotes = result.allQuotes.filter(q => q.status === 'SUCCESS');
-      let bestRateProvider = null;
+      let bestRateSlug: string | undefined;
       if (successfulQuotes.length > 0) {
-        bestRateProvider = [...successfulQuotes].sort((a, b) => b.recipientAmount - a.recipientAmount)[0].provider;
+        bestRateSlug = [...successfulQuotes].sort((a, b) => b.recipientAmount - a.recipientAmount)[0].providerSlug;
       }
 
       return result.allQuotes.map((q) => {
-        const slug = q.provider.toLowerCase().replace(/\s+/g, '');
-        
+        const slug = q.providerSlug!;
+
         const badges: string[] = [];
-        if (result.recommended?.provider === q.provider) {
+        if (result.recommended?.providerSlug === slug) {
           badges.push('recommended');
         }
-        if (q.provider === bestRateProvider) {
+        if (slug === bestRateSlug) {
           badges.push('best_rate');
         }
 
@@ -83,8 +83,8 @@ export class RatesController {
           providerId: slug,
           providerName: q.provider,
           providerSlug: slug,
-          providerLogo: logoMap.get(q.provider.toLowerCase()),
-          handoffUrl: `/api/rates/referral/${slugMap.get(q.provider.toLowerCase()) || slug}`,
+          providerLogo: logoBySlug.get(slug),
+          handoffUrl: `/api/rates/referral/${slug}`,
           exchangeRate: q.exchangeRate,
           fee: q.totalFees,
           feeType: 'flat',
@@ -94,6 +94,7 @@ export class RatesController {
           transferLimit: { min: 10, max: 50000 }, // Mock: TODO: will change later
           updatedAt: q.quoteTimestamp.toISOString(),
           status: q.status,
+          dataType: q.dataType ?? 'SAMPLE',
           badges,
         };
       });
@@ -162,29 +163,26 @@ export class RatesController {
     }
 
     const referralLink = await this.prisma.referralLink.findFirst({
-      where: {
-        provider: provider.name,
-        isActive: true,
-      }
+      where: { provider: provider.slug, isActive: true },
     });
 
     if (referralLink) {
-      // Increment click count
       await this.prisma.referralLink.update({
         where: { id: referralLink.id },
-        data: { clickCount: { increment: 1 } }
+        data: { clickCount: { increment: 1 } },
       });
 
-      // Construct URL with UTM params
-      let finalUrl = referralLink.url;
-      const urlObj = new URL(finalUrl);
-      if (referralLink.utmSource) urlObj.searchParams.set('utm_source', referralLink.utmSource);
-      if (referralLink.utmCampaign) urlObj.searchParams.set('utm_campaign', referralLink.utmCampaign);
-      
-      return { url: urlObj.toString(), statusCode: 302 };
+      try {
+        const urlObj = new URL(referralLink.url);
+        if (referralLink.utmSource) urlObj.searchParams.set('utm_source', referralLink.utmSource);
+        if (referralLink.utmMedium) urlObj.searchParams.set('utm_medium', referralLink.utmMedium);
+        if (referralLink.utmCampaign) urlObj.searchParams.set('utm_campaign', referralLink.utmCampaign);
+        return { url: urlObj.toString(), statusCode: 302 };
+      } catch {
+        // Malformed stored URL: fall through to the provider's own links.
+      }
     }
 
-    const fallbackUrl = provider.affiliateUrl || provider.websiteUrl || `https://${provider.name.toLowerCase().replace(/\s+/g, '')}.com`;
-    return { url: fallbackUrl, statusCode: 302 };
+    return { url: provider.affiliateUrl || provider.websiteUrl, statusCode: 302 };
   }
 }

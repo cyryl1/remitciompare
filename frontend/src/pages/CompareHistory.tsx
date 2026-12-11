@@ -7,11 +7,31 @@ import { PageSpinner } from '@/components/ui/Spinner';
 import { useComparisonHistory } from '@/hooks/useComparison';
 import { formatCurrency } from '@/lib/utils';
 import { useCompareStore } from '@/store/compareStore';
+import { useAuthStore } from '@/store/authStore';
+import { useQuery } from '@tanstack/react-query';
+import { userApi } from '@/api/user';
+import { CURRENCIES } from '@/lib/currencies';
+
+interface SavedRoute {
+  id: string;
+  fromCurrency: string;
+  toCurrency: string;
+  label?: string | null;
+}
+
+const flagFor = (code: string) => CURRENCIES.find((c) => c.code === code)?.flag ?? '';
 
 export default function CompareHistory() {
   const navigate = useNavigate();
   const { data: history, isLoading } = useComparisonHistory();
   const setParams = useCompareStore(s => s.setParams);
+  const sendAmountDefault = useCompareStore(s => s.sendAmount);
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  const { data: savedRoutes = [] } = useQuery<SavedRoute[]>({
+    queryKey: ['user', 'saved-routes'],
+    queryFn: userApi.getSavedRoutes,
+    enabled: isAuthenticated,
+  });
 
   const [search, setSearch] = useState('');
 
@@ -55,28 +75,46 @@ export default function CompareHistory() {
       <div className="flex flex-col lg:flex-row gap-gutter">
         {/* Sidebar */}
         <aside className="w-full lg:w-1/4 flex flex-col gap-stack-md md:p-stack-lg">
-          {/* Saved Routes (Mocked) */}
+          {/* Saved Routes */}
           <div className="bg-surface-white border border-outline-variant rounded-2xl p-6 shadow-sm">
             <h2 className="font-display text-headline-sm text-primary mb-4 flex items-center gap-2">
               <Heart className="text-error fill-error" size={20} />
               Saved Routes
             </h2>
-            <ul className="space-y-3">
-              <li className="flex items-center justify-between p-3 bg-surface-container-low rounded-xl border border-transparent hover:border-outline-variant transition-colors group cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <span className="text-xl">🇬🇧 🇳🇬</span>
-                  <span className="font-mono text-sm text-primary font-semibold">GBP → NGN</span>
-                </div>
-                <ArrowRight size={16} className="text-primary opacity-0 group-hover:opacity-100 group-hover:text-vibrant-green transition-all" />
-              </li>
-              <li className="flex items-center justify-between p-3 bg-surface-container-low rounded-xl border border-transparent hover:border-outline-variant transition-colors group cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <span className="text-xl">🇺🇸 🇮🇳</span>
-                  <span className="font-mono text-sm text-primary font-semibold">USD → INR</span>
-                </div>
-                <ArrowRight size={16} className="text-primary opacity-0 group-hover:opacity-100 group-hover:text-vibrant-green transition-all" />
-              </li>
-            </ul>
+            {!isAuthenticated ? (
+              <p className="text-body-sm text-on-surface-variant">
+                <Link to="/login" className="text-primary font-semibold hover:underline">Log in</Link> to save routes you use often.
+              </p>
+            ) : savedRoutes.length === 0 ? (
+              <p className="text-body-sm text-on-surface-variant">
+                No saved routes yet. Add them in{' '}
+                <Link to="/settings" className="text-primary font-semibold hover:underline">Account settings</Link>.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {savedRoutes.map((route) => (
+                  <li key={route.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleRecompare({
+                        sendAmount: sendAmountDefault,
+                        sendCurrency: route.fromCurrency,
+                        receiveCurrency: route.toCurrency,
+                      })}
+                      className="w-full flex items-center justify-between p-3 bg-surface-container-low rounded-xl border border-transparent hover:border-outline-variant transition-colors group"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="text-xl">{flagFor(route.fromCurrency)} {flagFor(route.toCurrency)}</span>
+                        <span className="font-mono text-sm text-primary font-semibold">
+                          {route.label || `${route.fromCurrency} → ${route.toCurrency}`}
+                        </span>
+                      </div>
+                      <ArrowRight size={16} className="text-primary opacity-0 group-hover:opacity-100 group-hover:text-vibrant-green transition-all" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           {/* Filters */}

@@ -1,4 +1,6 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -6,7 +8,13 @@ const cookieParser = require('cookie-parser');
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Behind Render's proxy: use the client IP (for rate limiting), not the proxy's.
+  app.set('trust proxy', 1);
+
+  // ─── Security headers ───────────────────────────────────────────────────
+  app.use(helmet());
 
   // ─── Global middleware ──────────────────────────────────────────────────
   app.use(cookieParser());
@@ -24,14 +32,16 @@ async function bootstrap() {
   );
 
   // ─── CORS ───────────────────────────────────────────────────────────────
-  app.enableCors({
-    origin: [
-      'http://localhost:5173',
-      'https://remitciompare-fe.onrender.com',
-      ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
-    ],
-    credentials: true,
-  });
+  // FRONTEND_URL may hold several comma-separated origins. Trailing slashes
+  // are stripped because browsers send the Origin header without one.
+  const allowedOrigins = (process.env.FRONTEND_URL ?? '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (process.env.NODE_ENV !== 'production') {
+    allowedOrigins.push('http://localhost:5173');
+  }
+  app.enableCors({ origin: allowedOrigins, credentials: true });
 
   // ─── Swagger / OpenAPI ──────────────────────────────────────────────────
   const config = new DocumentBuilder()

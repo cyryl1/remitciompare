@@ -8,13 +8,17 @@ import {
   Req,
   Res,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
-import { ComparisonService } from './comparison.service';
+import { ComparisonService, Priority } from './comparison.service';
+import { SaveComparisonDto } from './dto/save-comparison.dto';
+import { CURRENCY_TO_COUNTRY } from '../utils/currencies';
+import type { ComparisonQuote } from '@prisma/client';
 import { CreateComparisonDto } from './dto/create-comparison.dto';
 import type { Request, Response } from 'express';
 import { OptionalJwtGuard } from '../auth/guards/optional-jwt.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import {
   ApiTags,
   ApiOperation,
@@ -71,10 +75,12 @@ export class ComparisonController {
       this.prisma.comparison.count({ where: whereClause }),
     ]);
 
+    const names = await this.providerNames();
     const data = comparisons.map((c) => {
+      const successful = c.quotes.filter((q) => q.status === 'SUCCESS');
       const bestQuote =
-        c.quotes.length > 0
-          ? c.quotes.reduce((prev, curr) =>
+        successful.length > 0
+          ? successful.reduce((prev, curr) =>
               prev.recipientAmount > curr.recipientAmount ? prev : curr,
             )
           : null;
@@ -86,21 +92,10 @@ export class ComparisonController {
         receiveCurrency: c.toCurrency,
         createdAt: c.createdAt.toISOString(),
         bestProviderName: bestQuote
-          ? bestQuote.provider.charAt(0).toUpperCase() +
-            bestQuote.provider.slice(1)
+          ? (names.get(bestQuote.provider) ?? bestQuote.provider)
           : 'Unknown',
         bestReceiveAmount: bestQuote ? bestQuote.recipientAmount : 0,
-        results: c.quotes.map((q) => ({
-          providerId: q.provider,
-          providerName:
-            q.provider.charAt(0).toUpperCase() + q.provider.slice(1),
-          providerSlug: q.provider.toLowerCase(),
-          exchangeRate: q.exchangeRate,
-          fee: Number(q.totalFees),
-          receiveAmount: q.recipientAmount,
-          deliveryTime: q.deliveryEstimate || '1-3 days',
-          badge: q.isBestValue ? 'best_rate' : null,
-        })),
+        results: c.quotes.map((q) => this.toResult(q, names)),
       };
     });
 
@@ -109,37 +104,43 @@ export class ComparisonController {
 
   @Get(':id')
   @UseGuards(OptionalJwtGuard)
-  @ApiOperation({ summary: 'Get a single comparison by ID' })
-  async getComparisonById(@Param('id') id: string) {
+  @ApiOperation({ summary: 'Get one of your comparisons by ID' })
+  @ApiResponse({ status: 404, description: 'Not found or not yours' })
+  async getComparisonById(@Param('id') id: string, @Req() req: Request) {
+    const user = req.user as any;
+    const anonymousSessionId = req.cookies?.anonymous_session;
     const c = await this.prisma.comparison.findUnique({
       where: { id },
       include: { quotes: true },
     });
-    if (!c) return null;
+
+    // Only the owner (signed-in user or the same guest session) may read it.
+    const isOwner =
+      !!c &&
+      ((user && c.userId === user.id) ||
+        (!c.userId &&
+          !!anonymousSessionId &&
+          c.anonymousSessionId === anonymousSessionId));
+    if (!c || !isOwner) throw new NotFoundException('Comparison not found');
+
+    const names = await this.providerNames();
     return {
       id: c.id,
       sendAmount: c.sendAmount,
       sendCurrency: c.fromCurrency,
       receiveCurrency: c.toCurrency,
+      priority: c.priority,
       createdAt: c.createdAt.toISOString(),
-      results: c.quotes.map((q) => ({
-        providerId: q.provider,
-        providerName: q.provider.charAt(0).toUpperCase() + q.provider.slice(1),
-        providerSlug: q.provider.toLowerCase(),
-        exchangeRate: q.exchangeRate,
-        fee: Number(q.totalFees),
-        receiveAmount: q.recipientAmount,
-        deliveryTime: q.deliveryEstimate || '1-3 days',
-        badge: q.isBestValue ? 'best_rate' : null,
-      })),
+      results: c.quotes.map((q) => this.toResult(q, names)),
     };
   }
 
   @Post()
   @UseGuards(OptionalJwtGuard)
-  @ApiOperation({ summary: 'Save a comparison' })
+  @ApiOperation({ summary: 'Save a comparison to your history' })
+  @ApiResponse({ status: 400, description: 'Invalid comparison payload' })
   async saveComparison(
-    @Body() payload: any,
+    @Body() payload: SaveComparisonDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
@@ -147,39 +148,49 @@ export class ComparisonController {
     let anonymousSessionId = req.cookies?.anonymous_session;
 
     if (!user && !anonymousSessionId) {
-      anonymousSessionId = uuidv4();
+      anonymousSessionId = randomUUID();
+      const isProduction = process.env.NODE_ENV === 'production';
       res.cookie('anonymous_session', anonymousSessionId, {
         httpOnly: true,
+        // Frontend and API are on different sites in production.
+        secure: isProduction,
+        sameSite: isProduction ? 'none' : 'lax',
         maxAge: 72 * 60 * 60 * 1000, // 72 hours
       });
     }
 
-    const expirationDate = new Date();
-    expirationDate.setHours(expirationDate.getHours() + 1);
+    const staleAt = new Date();
+    staleAt.setHours(staleAt.getHours() + 1);
 
     const comparison = await this.prisma.comparison.create({
       data: {
         userId: user?.id,
-        anonymousSessionId,
+        anonymousSessionId: user ? undefined : anonymousSessionId,
         fromCurrency: payload.sendCurrency,
         toCurrency: payload.receiveCurrency,
-        fromCountry: 'GB', // Mock for MVP
-        toCountry: 'NG', // Mock for MVP
+        fromCountry: countryFor(payload.sendCurrency),
+        toCountry: countryFor(payload.receiveCurrency),
         sendAmount: payload.sendAmount,
-        priority: 'MOST_RECEIVED',
-        staleAt: expirationDate,
+        priority: payload.priority ?? Priority.MOST_RECEIVED,
+        staleAt,
         quotes: {
-          create: payload.results.map((q: any) => ({
-            provider: q.providerId,
+          create: payload.results.map((q) => ({
+            provider: q.providerSlug,
             exchangeRate: q.exchangeRate,
             totalFees: q.fee,
             recipientAmount: q.receiveAmount,
-            grossRecipientAmount: q.receiveAmount, // MVP mock
-            deliveryEstimate: q.deliveryTime,
-            paymentMethod: 'BANK_TRANSFER', // MVP mock
-            fees: {}, // MVP mock
-            isBestValue: q.badge === 'best_rate',
-            status: 'SUCCESS',
+            grossRecipientAmount: q.receiveAmount + q.fee * q.exchangeRate,
+            deliveryEstimate: q.deliveryTime ?? '',
+            paymentMethod: q.paymentMethod ?? 'BANK_TRANSFER',
+            fees: { fixed: q.fee, percentage: 0, tax: 0, discount: 0, other: 0 },
+            isBestValue: q.isBestValue ?? false,
+            status: q.status,
+            errorType:
+              q.status === 'TIMEOUT'
+                ? 'TIMEOUT'
+                : q.status === 'FAILED'
+                  ? 'API_ERROR'
+                  : null,
             quoteTimestamp: new Date(),
           })),
         },
@@ -202,13 +213,42 @@ export class ComparisonController {
       },
     });
 
+    const names = await this.providerNames();
     return {
       id: comparison.id,
       sendAmount: comparison.sendAmount,
       sendCurrency: comparison.fromCurrency,
       receiveCurrency: comparison.toCurrency,
+      priority: comparison.priority,
       createdAt: comparison.createdAt.toISOString(),
-      results: payload.results,
+      results: comparison.quotes.map((q) => this.toResult(q, names)),
     };
   }
+
+  private async providerNames(): Promise<Map<string, string>> {
+    const providers = await this.prisma.provider.findMany({
+      select: { slug: true, name: true },
+    });
+    return new Map(providers.map((p) => [p.slug, p.name]));
+  }
+
+  private toResult(q: ComparisonQuote, names: Map<string, string>) {
+    return {
+      providerId: q.provider,
+      providerName: names.get(q.provider) ?? q.provider,
+      providerSlug: q.provider,
+      exchangeRate: q.exchangeRate,
+      fee: Number(q.totalFees),
+      receiveAmount: q.recipientAmount,
+      deliveryTime: q.deliveryEstimate || '1-3 days',
+      status: q.status,
+      badges: q.isBestValue ? ['best_rate'] : [],
+    };
+  }
+}
+
+function countryFor(currency: string): string {
+  return (
+    CURRENCY_TO_COUNTRY[currency]?.toUpperCase() ?? currency.slice(0, 2)
+  );
 }

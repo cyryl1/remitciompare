@@ -11,6 +11,25 @@ export interface ComparisonRecord {
   createdAt: string;
 }
 
+/** Matches the backend's SaveComparisonDto (unknown fields are rejected). */
+export interface SaveComparisonPayload {
+  sendAmount: number;
+  sendCurrency: string;
+  receiveCurrency: string;
+  priority?: 'MOST_RECEIVED' | 'FASTEST' | 'LOWEST_COST';
+  results: {
+    providerSlug: string;
+    providerName: string;
+    status: 'SUCCESS' | 'FAILED' | 'TIMEOUT';
+    exchangeRate: number;
+    fee: number;
+    receiveAmount: number;
+    deliveryTime?: string;
+    paymentMethod?: string;
+    isBestValue?: boolean;
+  }[];
+}
+
 export interface ComparisonHistoryParams {
   page?: number;
   limit?: number;
@@ -25,10 +44,5 @@ export const comparisonApi = {
   get: (id: string) =>
     apiClient.get<ComparisonRecord>(`/comparison/${id}`).then((r) => r.data),
 
-  save: (payload: {
-    sendAmount: number;
-    sendCurrency: string;
-    receiveCurrency: string;
-    results: RateResult[];
-  }) => apiClient.post<ComparisonRecord>('/comparison', payload).then((r) => r.data),
+  save: (payload: SaveComparisonPayload) => apiClient.post<ComparisonRecord>('/comparison', payload).then((r) => r.data),
 };

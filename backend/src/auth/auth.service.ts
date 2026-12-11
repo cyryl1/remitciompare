@@ -103,7 +103,7 @@ export class AuthService {
           data: {
             email,
             fullName,
-            emailVerified: decodedToken.email_verified || true,
+            emailVerified: decodedToken.email_verified === true,
           },
         });
       } else {

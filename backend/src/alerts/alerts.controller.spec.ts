@@ -1,18 +1,11 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { AlertsController } from './alerts.controller';
 
 describe('AlertsController', () => {
-  let controller: AlertsController;
+  it("returns only the signed-in user's alerts", async () => {
+    const service = { getAlerts: jest.fn().mockResolvedValue([{ id: 'a1' }]) };
+    const controller = new AlertsController(service as any);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [AlertsController],
-    }).compile();
-
-    controller = module.get<AlertsController>(AlertsController);
-  });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+    await expect(controller.getAlerts({ user: { id: 'user-1' } })).resolves.toEqual([{ id: 'a1' }]);
+    expect(service.getAlerts).toHaveBeenCalledWith('user-1');
   });
 });

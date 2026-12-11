@@ -6,6 +6,8 @@ export interface QuoteRequest {
 
 export interface ProviderQuote {
   provider: string;
+  /** Provider slug (matches Provider.slug); set by the comparison engine. */
+  providerSlug?: string;
   sendAmount: number;
   sourceCurrency: string;
   targetCurrency: string;
@@ -25,6 +27,11 @@ export interface ProviderQuote {
   quoteTimestamp: Date;
   expiresAt: Date | null;
   status: 'SUCCESS' | 'FAILED' | 'TIMEOUT';
+  /**
+   * LIVE: fetched from the provider. SAMPLE: illustrative figures from an
+   * adapter that is not yet integrated; must be labelled as such to users.
+   */
+  dataType?: 'LIVE' | 'SAMPLE';
 }
 
 export interface BaseProviderAdapter {
@@ -32,6 +39,11 @@ export interface BaseProviderAdapter {
    * Unique name of the provider (e.g., 'Wise', 'Remitly')
    */
   readonly name: string;
+
+  /**
+   * Stable identifier matching Provider.slug in the database.
+   */
+  readonly slug: string;
 
   /**
    * Fetches a live quote from the provider's API.

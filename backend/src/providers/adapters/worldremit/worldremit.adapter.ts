@@ -13,6 +13,7 @@ import {
 @Injectable()
 export class WorldRemitAdapter implements BaseProviderAdapter {
   readonly name = 'WorldRemit';
+  readonly slug = 'worldremit';
   private readonly logger = new Logger(WorldRemitAdapter.name);
 
   async getQuote(request: QuoteRequest): Promise<ProviderQuote> {
@@ -55,6 +56,7 @@ export class WorldRemitAdapter implements BaseProviderAdapter {
       quoteTimestamp: new Date(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       status: 'SUCCESS',
+      dataType: 'SAMPLE',
     };
 
     return quote;

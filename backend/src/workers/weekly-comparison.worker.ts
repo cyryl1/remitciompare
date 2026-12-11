@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { ComparisonService, Priority } from '../comparison/comparison.service';
@@ -14,9 +14,8 @@ export class WeeklyComparisonWorkerService {
     private readonly comparisonService: ComparisonService,
   ) {}
 
-  // For testing purposes, we run this every minute.
-  // In production, this would likely be CronExpression.EVERY_WEEK or EVERY_DAY_AT_10AM
-  @Cron(CronExpression.EVERY_MINUTE)
+  // Weekly digest: Mondays at 09:00 UK time.
+  @Cron('0 9 * * 1', { name: 'weekly-comparison-digest', timeZone: 'Europe/London' })
   async sendWeeklyComparisons() {
     this.logger.debug('Running weekly comparison digest check...');
 

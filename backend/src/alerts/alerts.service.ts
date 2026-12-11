@@ -22,10 +22,15 @@ export class AlertsService {
       sendCurrency: a.fromCurrency,
       receiveCurrency: a.toCurrency,
       sendAmount: a.sendAmount,
-      condition: 'above', // Mocked or map properly
-      targetRate: 0, // Mock or calculate
+      condition: 'above',
+      targetRate: a.sendAmount > 0 ? (a.targetRecipientAmount || 0) / a.sendAmount : 0,
       targetReceiveAmount: a.targetRecipientAmount || 0,
-      currentRate: 0,
+      // Best live amount seen at the last check (null until first check, or
+      // when no live quote was available).
+      bestReceiveAmount: a.lastBestAmount,
+      bestProvider: a.lastBestProvider,
+      lastCheckedAt: a.lastCheckedAt?.toISOString() ?? null,
+      triggeredValue: a.triggeredValue,
       status: a.status.toLowerCase(),
       notifyEmail: true,
       notifyPush: false,
@@ -138,82 +143,5 @@ export class AlertsService {
       ...updated,
       status: updated.status.toLowerCase(),
     };
-  }
-
-  async processAlerts(
-    provider: string,
-    fromCurrency: string,
-    toCurrency: string,
-    amount: number,
-    rate: number,
-    recipientAmount: number,
-  ) {
-    this.logger.debug(`Checking alerts for ${fromCurrency}->${toCurrency}`);
-
-    const activeAlerts = await this.prisma.alert.findMany({
-      where: {
-        status: 'ACTIVE',
-        fromCurrency,
-        toCurrency,
-      },
-      include: { user: { select: { email: true } } },
-    });
-
-    for (const alert of activeAlerts) {
-      if (
-        alert.targetRecipientAmount &&
-        recipientAmount >= alert.targetRecipientAmount
-      ) {
-        this.logger.log(
-          `Alert ${alert.id} triggered for user ${alert.userId}: ` +
-            `Target ${alert.targetRecipientAmount}, Actual ${recipientAmount} via ${provider}`,
-        );
-
-        // Update the alert record
-        await this.prisma.alert.update({
-          where: { id: alert.id },
-          data: {
-            lastTriggeredAt: new Date(),
-            lastCheckedAt: new Date(),
-            triggeredValue: recipientAmount,
-            triggeredProvider: provider,
-            status: 'TRIGGERED',
-          },
-        });
-
-        await this.prisma.activityLog.create({
-          data: {
-            userId: alert.userId,
-            action: 'ALERT_TRIGGERED',
-            entity: 'Alert',
-            entityId: alert.id,
-            metadata: {
-              provider,
-              recipientAmount,
-              targetAmount: alert.targetRecipientAmount,
-            },
-          },
-        });
-
-        // Send the alert email
-        if (alert.user?.email) {
-          await this.emailService.sendRateAlert({
-            to: alert.user.email,
-            sendAmount: alert.sendAmount,
-            fromCurrency,
-            toCurrency,
-            recipientAmount,
-            provider,
-            targetRecipientAmount: alert.targetRecipientAmount,
-          });
-        }
-      } else {
-        // Just update the lastCheckedAt timestamp
-        await this.prisma.alert.update({
-          where: { id: alert.id },
-          data: { lastCheckedAt: new Date() },
-        });
-      }
-    }
   }
 }

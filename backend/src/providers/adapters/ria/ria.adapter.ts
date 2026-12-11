@@ -8,6 +8,7 @@ import {
 @Injectable()
 export class RiaAdapter implements BaseProviderAdapter {
   readonly name = 'Ria';
+  readonly slug = 'ria';
   private readonly logger = new Logger(RiaAdapter.name);
 
   async getQuote(request: QuoteRequest): Promise<ProviderQuote> {
@@ -36,6 +37,7 @@ export class RiaAdapter implements BaseProviderAdapter {
       quoteTimestamp: new Date(),
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       status: 'SUCCESS',
+      dataType: 'SAMPLE',
     };
   }
 

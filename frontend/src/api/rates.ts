@@ -8,6 +8,13 @@ export interface CompareParams {
   providerSlug?: string;
 }
 
+/** What the user asked to send; carried to the provider handoff page. */
+export interface TransferDetails {
+  sendAmount: number;
+  sendCurrency: string;
+  receiveCurrency: string;
+}
+
 export interface RateResult {
   providerId: string;
   providerName: string;
@@ -25,6 +32,8 @@ export interface RateResult {
   badges?: ('recommended' | 'best_rate' | 'fastest' | 'lowest_fee')[];
   updatedAt: string;
   status?: 'SUCCESS' | 'FAILED' | 'TIMEOUT';
+  /** SAMPLE = illustrative figures, not a live quote from the provider. */
+  dataType?: 'LIVE' | 'SAMPLE';
 }
 
 export interface RateHistoryPoint {

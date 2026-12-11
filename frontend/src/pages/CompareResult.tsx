@@ -41,7 +41,18 @@ export default function CompareResult() {
           sendAmount: params.sendAmount,
           sendCurrency: params.sendCurrency,
           receiveCurrency: params.receiveCurrency,
-          results: rates,
+          priority: params.priority,
+          results: rates.map((r) => ({
+            providerSlug: r.providerSlug,
+            providerName: r.providerName,
+            status: r.status ?? 'SUCCESS',
+            exchangeRate: r.exchangeRate,
+            fee: r.fee,
+            receiveAmount: r.receiveAmount,
+            deliveryTime: r.deliveryTime,
+            paymentMethod: r.deliveryMethods?.[0],
+            isBestValue: r.badges?.includes('best_rate') ?? false,
+          })),
         });
         savedParamsRef.current = currentParamsKey;
       }
@@ -154,11 +165,23 @@ export default function CompareResult() {
           </div>
         ) : (
           <div className="flex flex-col gap-4">
+            {sortedRates.some((r) => r.status === 'SUCCESS' && r.dataType !== 'LIVE') && (
+              <div
+                role="note"
+                className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 flex items-start gap-3 text-body-md"
+              >
+                <AlertCircle size={20} className="shrink-0 mt-0.5" />
+                <p>
+                  Rates marked <span className="font-semibold">Sample rate</span> are illustrative, not live
+                  quotes. Check the final amount with the provider before you send.
+                </p>
+              </div>
+            )}
             {sortedRates.map((rate, idx) => (
               <RateRow
                 key={rate.providerId}
                 result={rate}
-                sendCurrency={params.sendCurrency}
+                transfer={params}
                 rank={idx + 1}
               />
             ))}

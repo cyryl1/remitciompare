@@ -8,6 +8,15 @@ import { useAlerts, useCreateAlert, useDeleteAlert, useToggleAlert } from '@/hoo
 import { formatCurrency } from '@/lib/utils';
 import type { CreateAlertDto } from '@/api/alerts';
 
+function timeAgo(iso: string): string {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} d ago`;
+}
+
 export default function RateAlerts() {
   const { data: alerts, isLoading } = useAlerts();
   const createAlert = useCreateAlert();
@@ -126,11 +135,28 @@ export default function RateAlerts() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-label-sm text-data-gray uppercase mb-1">Current Best</div>
-                    <div className="font-mono text-headline-sm font-bold text-primary">
-                      {/* Would normally pull current live rate, mocked here */}
-                      {formatCurrency(alert.targetReceiveAmount * 0.98, alert.receiveCurrency)}
+                    <div className="text-label-sm text-data-gray uppercase mb-1">
+                      {alert.status === 'triggered' ? 'Reached' : 'Current Best'}
                     </div>
+                    {(() => {
+                      const amount = alert.status === 'triggered'
+                        ? alert.triggeredValue ?? alert.bestReceiveAmount
+                        : alert.bestReceiveAmount;
+                      return amount != null ? (
+                        <>
+                          <div className="font-mono text-headline-sm font-bold text-primary">
+                            {formatCurrency(amount, alert.receiveCurrency)}
+                          </div>
+                          {alert.bestProvider && (
+                            <div className="text-[12px] text-data-gray">via {alert.bestProvider}</div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="text-body-md text-data-gray">
+                          {alert.lastCheckedAt ? 'No live quote available' : 'Not checked yet'}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -138,7 +164,7 @@ export default function RateAlerts() {
                 <div className="flex justify-between items-center mt-2 pt-4 border-t border-surface-variant">
                   <div className="flex items-center gap-1 text-[12px] text-data-gray">
                     <Clock size={14} />
-                    Last checked 5 min ago
+                    {alert.lastCheckedAt ? `Last checked ${timeAgo(alert.lastCheckedAt)}` : 'Waiting for first check'}
                   </div>
                   <div className="flex gap-4">
                     <button
