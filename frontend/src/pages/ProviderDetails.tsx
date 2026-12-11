@@ -48,7 +48,14 @@ export default function ProviderDetails() {
       if (results && results.length > 0) {
         const quote = results[0];
         navigate(`/providers/${provider.slug}/send`, {
-          state: { result: quote }
+          state: {
+            result: quote,
+            transfer: {
+              sendAmount: parseFloat(sendAmount) || 500,
+              sendCurrency: sendCur,
+              receiveCurrency: recCur,
+            },
+          },
         });
       } else {
         setQuoteError('Could not get a quote right now. Please try again later.');

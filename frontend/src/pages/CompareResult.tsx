@@ -181,7 +181,7 @@ export default function CompareResult() {
               <RateRow
                 key={rate.providerId}
                 result={rate}
-                sendCurrency={params.sendCurrency}
+                transfer={params}
                 rank={idx + 1}
               />
             ))}

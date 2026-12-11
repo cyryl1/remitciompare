@@ -3,7 +3,8 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft, ExternalLink, ShieldCheck, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { PageWrapper } from '@/components/layout/PageWrapper';
-import type { RateResult } from '@/api/rates';
+import type { RateResult, TransferDetails } from '@/api/rates';
+import { apiUrl } from '@/api/client';
 import { formatCurrency, formatRate } from '@/lib/utils';
 
 export default function ProviderHandoff() {
@@ -12,19 +13,20 @@ export default function ProviderHandoff() {
   const [countdown, setCountdown] = useState(5);
   
   const result = location.state?.result as RateResult | undefined;
+  const transfer = location.state?.transfer as TransferDetails | undefined;
 
   useEffect(() => {
-    if (!result) return;
+    if (!result || !transfer) return;
     
     if (countdown > 0) {
       const timer = setTimeout(() => setCountdown(c => c - 1), 1000);
       return () => clearTimeout(timer);
     } else {
-      window.location.href = result.handoffUrl || '/';
+      window.location.href = result.handoffUrl ? apiUrl(result.handoffUrl) : '/';
     }
-  }, [countdown, result]);
+  }, [countdown, result, transfer]);
 
-  if (!result) {
+  if (!result || !transfer) {
     return (
       <PageWrapper className="py-20 text-center">
         <h2 className="text-headline-md text-primary mb-4">No transfer details found</h2>
@@ -33,11 +35,7 @@ export default function ProviderHandoff() {
     );
   }
 
-  // hardcoded for demo, we'd normally pass the actual currencies through state
-  const sendCur = 'GBP'; 
-  const recCur = 'NGN';
-  // we don't have sendAmount in RateResult, let's derive it or hardcode for demo
-  const sendAmount = 1000; 
+  const { sendAmount, sendCurrency: sendCur, receiveCurrency: recCur } = transfer;
 
   return (
     <PageWrapper className="py-stack-lg min-h-screen flex flex-col items-center w-full">
@@ -135,7 +133,7 @@ export default function ProviderHandoff() {
             You are being securely redirected to complete your transfer on the provider's official platform.
           </p>
           <div className="flex gap-4">
-            <Button variant="secondary" className="bg-surface-white text-primary hover:bg-surface-container" onClick={() => window.location.href = result.handoffUrl || '/'}>
+            <Button variant="secondary" className="bg-surface-white text-primary hover:bg-surface-container" onClick={() => { window.location.href = result.handoffUrl ? apiUrl(result.handoffUrl) : '/'; }}>
               Go now <ExternalLink size={16} className="ml-2" />
             </Button>
             <Button variant="outline" className="text-surface-white border-white/20 hover:bg-white/10" onClick={() => navigate(-1)}>

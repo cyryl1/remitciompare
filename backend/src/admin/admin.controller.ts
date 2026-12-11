@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { CreateReferralLinkDto, UpdateReferralLinkDto } from './dto/referral-link.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AdminGuard } from '../auth/guards/admin.guard';
 
@@ -128,14 +129,14 @@ export class AdminController {
   @ApiOperation({ summary: 'Update referral link status' })
   async updateReferralLink(
     @Param('id') id: string,
-    @Body() updateData: { isActive?: boolean; url?: string; utmSource?: string; utmCampaign?: string; utmMedium?: string },
+    @Body() updateData: UpdateReferralLinkDto,
   ) {
     return this.adminService.updateReferralLink(id, updateData);
   }
 
   @Post('referrals')
   @ApiOperation({ summary: 'Create new referral link' })
-  async createReferralLink(@Body() data: { provider: string; url: string; utmSource?: string; utmCampaign?: string; utmMedium?: string; isActive?: boolean }) {
+  async createReferralLink(@Body() data: CreateReferralLinkDto) {
     return this.adminService.createReferralLink(data);
   }
 

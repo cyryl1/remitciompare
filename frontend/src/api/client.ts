@@ -3,6 +3,14 @@ import { useAuthStore } from '@/store/authStore';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
+/**
+ * Resolve an API path the backend returns (e.g. "/api/rates/referral/wise")
+ * against the API's own origin, not the frontend's.
+ */
+export function apiUrl(path: string): string {
+  return new URL(path, BASE_URL).toString();
+}
+
 export const apiClient = axios.create({
   baseURL: BASE_URL,
   withCredentials: true,

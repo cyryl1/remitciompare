@@ -21,6 +21,12 @@ export interface ComparisonResult {
   moneyLeftOnTable: number;
 }
 
+class QuoteTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Quote timeout exceeded ${timeoutMs}ms`);
+  }
+}
+
 @Injectable()
 export class ComparisonService {
   private readonly logger = new Logger(ComparisonService.name);
@@ -56,43 +62,41 @@ export class ComparisonService {
       activeProviders = activeProviders.filter(p => p.slug === dto.providerSlug);
     }
 
-    const activeSlugs = new Set(
-      activeProviders.map((p) => p.slug.toLowerCase()),
+    const activeSlugs = new Set(activeProviders.map((p) => p.slug));
+    const activeAdapters = this.adapters.filter((adapter) =>
+      activeSlugs.has(adapter.slug),
     );
-
-    // Filter adapters
-    const activeAdapters = this.adapters.filter((adapter) => {
-      const adapterSlug = adapter.name.toLowerCase().replace(/\s+/g, '');
-      return activeSlugs.has(adapterSlug);
-    });
 
     const request: QuoteRequest = {
       sendAmount: dto.sendAmount,
       sourceCurrency: dto.sourceCurrency,
       targetCurrency: dto.targetCurrency,
     };
+    const route = `${request.sourceCurrency}-${request.targetCurrency}`;
 
     // Fire all active adapters concurrently
-    const promises = activeAdapters.map((adapter) =>
-      this.executeWithTimeout(adapter.getQuote(request), this.TIMEOUT_MS).catch(
-        async (err) => {
-          this.logger.error(
-            `Adapter ${adapter.name} failed or timed out: ${err.message}`,
-          );
-          
-          await this.prisma.quoteFailureLog.create({
-            data: {
-              provider: adapter.name.toLowerCase(),
-              errorType: err.message.includes('timeout') ? 'TIMEOUT' : 'API_ERROR',
-              errorDetail: err.message,
-              route: `${request.sourceCurrency}-${request.targetCurrency}`
-            }
-          });
+    const promises = activeAdapters.map(async (adapter): Promise<ProviderQuote> => {
+      let quote: ProviderQuote;
+      let logged = false;
+      try {
+        quote = await this.executeWithTimeout(
+          adapter.getQuote(request),
+          this.TIMEOUT_MS,
+        );
+      } catch (err: any) {
+        const timedOut = err instanceof QuoteTimeoutError;
+        this.logger.error(`Adapter ${adapter.slug} failed: ${err.message}`);
+        await this.logFailure(adapter.slug, route, timedOut ? 'TIMEOUT' : 'API_ERROR', err.message);
+        logged = true;
+        quote = this.buildFailedQuote(adapter.name, request, timedOut ? 'TIMEOUT' : 'FAILED');
+      }
 
-          return this.buildFailedQuote(adapter.name, request, 'TIMEOUT');
-        },
-      ),
-    );
+      // Adapters may also report failure without throwing.
+      if (quote.status !== 'SUCCESS' && !logged) {
+        await this.logFailure(adapter.slug, route, quote.status === 'TIMEOUT' ? 'TIMEOUT' : 'API_ERROR', `Adapter returned status ${quote.status}`);
+      }
+      return { ...quote, providerSlug: adapter.slug };
+    });
 
     const results = await Promise.all(promises);
 
@@ -159,7 +163,7 @@ export class ComparisonService {
           staleAt: expirationDate,
           quotes: {
             create: results.map((q) => ({
-              provider: q.provider,
+              provider: q.providerSlug ?? q.provider,
               exchangeRate: q.exchangeRate,
               fees: q.fees,
               totalFees: q.totalFees,
@@ -167,7 +171,7 @@ export class ComparisonService {
               recipientAmount: q.recipientAmount,
               deliveryEstimate: q.deliveryEstimate,
               paymentMethod: q.paymentMethod,
-              isBestValue: recommended?.provider === q.provider,
+              isBestValue: recommended?.providerSlug === q.providerSlug,
               status: q.status as any,
               errorType:
                 q.status === 'TIMEOUT'
@@ -227,6 +231,21 @@ export class ComparisonService {
     return 0;
   }
 
+  private async logFailure(
+    provider: string,
+    route: string,
+    errorType: 'TIMEOUT' | 'API_ERROR',
+    errorDetail: string,
+  ) {
+    try {
+      await this.prisma.quoteFailureLog.create({
+        data: { provider, route, errorType, errorDetail },
+      });
+    } catch (err: any) {
+      this.logger.error(`Failed to log quote failure: ${err.message}`);
+    }
+  }
+
   private executeWithTimeout<T>(
     promise: Promise<T>,
     timeoutMs: number,
@@ -234,7 +253,7 @@ export class ComparisonService {
     let timeoutHandle: NodeJS.Timeout;
     const timeoutPromise = new Promise<never>((_, reject) => {
       timeoutHandle = setTimeout(
-        () => reject(new Error(`Quote timeout exceeded ${timeoutMs}ms`)),
+        () => reject(new QuoteTimeoutError(timeoutMs)),
         timeoutMs,
       );
     });

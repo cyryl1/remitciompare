@@ -1,4 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import type {
+  CreateReferralLinkDto,
+  UpdateReferralLinkDto,
+} from './dto/referral-link.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlertsWorkerService } from '../workers/alerts.worker';
 
@@ -263,7 +272,7 @@ export class AdminService {
     return { data: links, total };
   }
 
-  async updateReferralLink(id: string, data: { isActive?: boolean; url?: string }) {
+  async updateReferralLink(id: string, data: UpdateReferralLinkDto) {
     return this.prisma.referralLink.update({
       where: { id },
       data,
@@ -360,8 +369,23 @@ export class AdminService {
     return this.prisma.providerRoute.create({ data });
   }
 
-  async createReferralLink(data: { provider: string; url: string; utmSource?: string; utmCampaign?: string; utmMedium?: string; isActive?: boolean }) {
-    return this.prisma.referralLink.create({ data });
+  async createReferralLink(data: CreateReferralLinkDto) {
+    const { providerId, ...fields } = data;
+    const provider = await this.prisma.provider.findUnique({
+      where: { id: providerId },
+      select: { slug: true },
+    });
+    if (!provider) throw new NotFoundException('Provider not found');
+
+    const existing = await this.prisma.referralLink.findUnique({
+      where: { provider: provider.slug },
+    });
+    if (existing) {
+      throw new ConflictException('This provider already has a referral link');
+    }
+    return this.prisma.referralLink.create({
+      data: { ...fields, provider: provider.slug },
+    });
   }
 
   async triggerAlertCheck() {

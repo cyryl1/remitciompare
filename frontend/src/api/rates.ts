@@ -8,6 +8,13 @@ export interface CompareParams {
   providerSlug?: string;
 }
 
+/** What the user asked to send; carried to the provider handoff page. */
+export interface TransferDetails {
+  sendAmount: number;
+  sendCurrency: string;
+  receiveCurrency: string;
+}
+
 export interface RateResult {
   providerId: string;
   providerName: string;

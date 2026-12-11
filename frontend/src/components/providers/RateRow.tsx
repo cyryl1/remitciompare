@@ -2,11 +2,11 @@ import { Link } from 'react-router-dom';
 import { Zap, ArrowRight } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { cn, formatCurrency, formatRate } from '@/lib/utils';
-import type { RateResult } from '@/api/rates';
+import type { RateResult, TransferDetails } from '@/api/rates';
 
 interface RateRowProps {
   result: RateResult;
-  sendCurrency: string;
+  transfer: TransferDetails;
   rank: number;
   className?: string;
 }
@@ -18,7 +18,8 @@ const BADGE_MAP: Record<string, { label: string; variant: 'success' | 'info' | '
   lowest_fee: { label: 'Lowest Fee',   variant: 'success' },
 };
 
-export function RateRow({ result, sendCurrency, rank, className }: RateRowProps) {
+export function RateRow({ result, transfer, rank, className }: RateRowProps) {
+  const { sendCurrency } = transfer;
   const badges = result.badges || [];
   const isBest = badges.includes('recommended') || badges.includes('best_rate');
 
@@ -109,7 +110,7 @@ export function RateRow({ result, sendCurrency, rank, className }: RateRowProps)
               </div>
               <Link
                 to={`/providers/${result.providerSlug}/send`}
-                state={{ result }}
+                state={{ result, transfer }}
                 className={cn(
                   'flex items-center gap-2 px-6 py-3 rounded-lg font-semibold text-label-lg shadow-sm transition-colors',
                   isBest
