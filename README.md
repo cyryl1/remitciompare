@@ -1,14 +1,14 @@
 # RemitCompare 💱
 
-RemitCompare is a full-stack platform that helps users find the best exchange rates and lowest fees for international money transfers. It aggregates real-time data from various remittance providers, allowing users to compare quotes, set up price alerts, and save their favorite currency corridors. 
+RemitCompare is a full-stack platform that helps users find the best exchange rates and lowest fees for international money transfers. It compares quotes from remittance providers, allowing users to compare quotes, set up price alerts, and save their favorite currency corridors. 
 
 The platform also includes a comprehensive Admin Dashboard for managing providers, tracking affiliate conversions, and monitoring system health.
 
 ## 🚀 Key Features
 
 ### For Users
-- **Real-Time Comparisons:** Instantly compare exchange rates, fees, and delivery times across multiple providers (e.g., Sendwave, LemFi, WorldRemit, etc.).
-- **Price Alerts:** Set a target exchange rate or recipient amount for a specific currency pair. A background worker continuously monitors the rates and emails the user as soon as their target is hit.
+- **Comparisons:** Compare exchange rates, fees, and delivery times across multiple providers (e.g., Wise, Sendwave, LemFi, WorldRemit).
+- **Price Alerts:** Set a target recipient amount for a currency pair. A background worker checks live quotes every 15 minutes and emails the user when the target is reached.
 - **Saved Routes:** Quickly save frequent transfer routes (e.g., GBP to NGN) for easy access.
 - **Authentication:** Secure signup and login powered by Firebase Authentication.
 
@@ -33,7 +33,10 @@ The platform also includes a comprehensive Admin Dashboard for managing provider
 - **Database Engine:** PostgreSQL
 - **Authentication:** Firebase Admin SDK & JWTs
 - **Background Tasks:** NestJS Schedule (Cron Jobs) for Alert Processing
-- **Integrations:** Custom adapter pattern using Axios & Puppeteer to fetch rates from third-party remittance providers.
+- **Integrations:** Adapter pattern (one adapter per provider, identified by its slug) using Axios to fetch quotes.
+
+### Provider data status
+Only the **Wise** adapter fetches live quotes today. The other adapters (LemFi, Remitly, WorldRemit, Western Union, Revolut, Sendwave, Ria) return **sample figures**: the API marks them `dataType: "SAMPLE"`, the UI labels them "Sample rate", and they never trigger rate alerts.
 
 ## 📁 Project Structure
 
@@ -45,67 +48,69 @@ This repository is structured as a monorepo containing two main directories:
 ## 🏃‍♂️ Getting Started
 
 ### Prerequisites
-- Node.js (v18 or higher recommended)
-- PostgreSQL database
-- Firebase Project (for Authentication)
+- Node.js 20 or later
+- Docker (for the local Postgres and Redis)
+- A Firebase project (for Google sign-in)
 
-### 1. Backend Setup
+### 1. Start Postgres and Redis
+
+```bash
+docker compose up -d   # Postgres on localhost:5433, Redis on localhost:6380
+```
+
+### 2. Backend
 
 ```bash
 cd backend
-
-# Install dependencies
 npm install
+cp .env.example .env          # then fill in the values (see below)
 
-# Setup your environment variables
-cp .env.example .env
-# Make sure to fill in your DATABASE_URL, JWT_SECRET, and FIREBASE credentials in the .env file
+npx prisma generate
+npx prisma migrate deploy     # create the tables
+npx prisma db seed            # add the providers; comparisons are empty without this
 
-# Run database migrations
-npx prisma migrate dev
-
-# Start the development server (runs on port 3000 by default)
-npm run start:dev
+npm run start:dev             # http://localhost:3000
 ```
 
-### 2. Frontend Setup
+- Health check: `GET http://localhost:3000/api/health`
+- API docs (Swagger): http://localhost:3000/api/docs
+
+### 3. Frontend
 
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Setup your environment variables
 cp .env.example .env
-# Make sure to fill in your VITE_API_URL and VITE_FIREBASE config in the .env file
-
-# Start the frontend development server
-npm run dev
+npm run dev                   # http://localhost:5173
 ```
 
 ## 🔒 Environment Variables
 
-### Backend (`backend/.env`)
-```env
-DATABASE_URL="postgresql://user:password@localhost:5432/remitcompare?schema=public"
-JWT_SECRET="your-super-secret-jwt-key"
+See [`backend/.env.example`](backend/.env.example) and [`frontend/.env.example`](frontend/.env.example) for the full list. The ones that matter most:
 
-# Firebase Admin SDK settings
-FIREBASE_PROJECT_ID="your-project-id"
-FIREBASE_CLIENT_EMAIL="firebase-adminsdk-xxx@your-project-id.iam.gserviceaccount.com"
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+| Variable | Where | Notes |
+|---|---|---|
+| `DATABASE_URL`, `REDIS_URL` | backend | Defaults in the example match `docker-compose.yml` |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | backend | Long random values; different from each other |
+| `FRONTEND_URL` | backend | Allowed CORS origins, comma-separated, no trailing slash. **Required in production** (the production frontend URL is no longer hardcoded) |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | backend | Or put `firebase-service-account.json` in `backend/` (gitignored) |
+| `SMTP_*`, `EMAIL_FROM` | backend | Needed for alert, digest, and password-reset emails |
+| `WISE_API_KEY` | backend | Live Wise quotes |
+| `VITE_API_URL` | frontend | Backend URL including `/api` |
+| `VITE_FIREBASE_*` | frontend | Firebase web app config |
+
+In production the frontend and API run on different sites, so auth cookies are sent as `SameSite=None; Secure`. Serve both over HTTPS and set `NODE_ENV=production`.
+
+## 🧪 Testing and CI
+
+```bash
+cd backend && npx jest          # unit tests
+cd frontend && npm run build    # type-check and build
 ```
 
-### Frontend (`frontend/.env`)
-```env
-VITE_API_URL="http://localhost:3000"
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend type-check, unit tests and build, and the frontend lint and build, on every pull request and push to `main`.
 
-# Firebase Client settings
-VITE_FIREBASE_API_KEY="your-api-key"
-VITE_FIREBASE_AUTH_DOMAIN="your-project-id.firebaseapp.com"
-VITE_FIREBASE_PROJECT_ID="your-project-id"
-```
+`backend/dist/` is build output and is not committed; the Dockerfile builds it.
 
 ## 📜 License
 All rights reserved.
