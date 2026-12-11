@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Query, Redirect } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ComparisonService, Priority } from '../comparison/comparison.service';
 import { CreateComparisonDto } from '../comparison/dto/create-comparison.dto';
@@ -14,6 +15,8 @@ export class RatesController {
   ) {}
 
   @Get('compare')
+  // Each comparison fans out to every provider.
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: 'Compare rates across providers' })
   @ApiResponse({ status: 200, description: 'Comparison rates' })
   async compare(

@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -23,6 +25,9 @@ import { AdminModule } from './admin/admin.module';
       validate,
     }),
     ScheduleModule.forRoot(),
+    // Per-IP limit for every route; stricter limits are set on auth and
+    // comparison endpoints with @Throttle.
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 }]),
     BullModule.forRootAsync({
       useFactory: () => {
         const redisUrl = new URL(process.env.REDIS_URL || 'redis://localhost:6379');
@@ -48,6 +53,6 @@ import { AdminModule } from './admin/admin.module';
     AdminModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 
 @Controller()
@@ -12,6 +13,7 @@ export class AppController {
   }
 
   @Get(['api', 'api/health'])
+  @SkipThrottle()
   @ApiTags('health')
   @ApiOperation({ summary: 'Health check (API and database)' })
   @ApiResponse({ status: 200, description: 'API and database are up' })
